@@ -91,6 +91,8 @@ class ValueChart extends StatelessWidget {
   const ValueChart(this.v, {super.key});
   final CalculationView v;
 
+  static final _int = NumberFormat('#,##0');
+
   /// 에뮬레이터·저사양 기기를 위해 점 수를 줄인다.
   static const _maxPoints = 300;
 
@@ -109,83 +111,87 @@ class ValueChart extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          height: 220,
-          child: LineChart(
-            LineChartData(
-              minX: minX,
-              maxX: maxX,
-              minY: 0,
-              maxY: maxY,
-              lineTouchData: const LineTouchData(enabled: false),
-              borderData: FlBorderData(show: false),
-              gridData: FlGridData(
-                drawVerticalLine: false,
-                horizontalInterval: yStep,
-                getDrawingHorizontalLine: (_) =>
-                    const FlLine(color: AppColors.line, strokeWidth: 1),
-              ),
-              titlesData: FlTitlesData(
-                topTitles: const AxisTitles(),
-                leftTitles: const AxisTitles(),
-                rightTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: 58,
-                    interval: yStep,
-                    getTitlesWidget: (value, meta) => Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: Text(
-                        _axisMoney(value, usd: usd),
-                        style: const TextStyle(
-                          fontSize: 10,
-                          color: AppColors.textSecondary,
+        // 차트는 그리기 비용이 커서 별도 레이어로 분리한다.
+        // 스크롤·입력 커서 깜빡임 등 다른 영역의 repaint에 휩쓸리지 않는다.
+        RepaintBoundary(
+          child: SizedBox(
+            height: 220,
+            child: LineChart(
+              LineChartData(
+                minX: minX,
+                maxX: maxX,
+                minY: 0,
+                maxY: maxY,
+                lineTouchData: const LineTouchData(enabled: false),
+                borderData: FlBorderData(show: false),
+                gridData: FlGridData(
+                  drawVerticalLine: false,
+                  horizontalInterval: yStep,
+                  getDrawingHorizontalLine: (_) =>
+                      const FlLine(color: AppColors.line, strokeWidth: 1),
+                ),
+                titlesData: FlTitlesData(
+                  topTitles: const AxisTitles(),
+                  leftTitles: const AxisTitles(),
+                  rightTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 58,
+                      interval: yStep,
+                      getTitlesWidget: (value, meta) => Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: Text(
+                          _axisMoney(value, usd: usd),
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  bottomTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 24,
+                      interval: xStep,
+                      minIncluded: false,
+                      maxIncluded: false,
+                      getTitlesWidget: (value, meta) => Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          _axisDate(value, xStep),
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-                bottomTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: 24,
-                    interval: xStep,
-                    minIncluded: false,
-                    maxIncluded: false,
-                    getTitlesWidget: (value, meta) => Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        _axisDate(value, xStep),
-                        style: const TextStyle(
-                          fontSize: 10,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
+                extraLinesData: ExtraLinesData(
+                  horizontalLines: [
+                    HorizontalLine(
+                      y: cost,
+                      color: AppColors.textSecondary,
+                      strokeWidth: 1,
+                      dashArray: const [2, 3],
                     ),
-                  ),
+                  ],
                 ),
-              ),
-              extraLinesData: ExtraLinesData(
-                horizontalLines: [
-                  HorizontalLine(
-                    y: cost,
-                    color: AppColors.textSecondary,
-                    strokeWidth: 1,
-                    dashArray: const [2, 3],
+                lineBarsData: [
+                  LineChartBarData(
+                    spots: spots,
+                    color: AppColors.ink,
+                    barWidth: 1.2,
+                    dotData: const FlDotData(show: false),
+                    isStrokeCapRound: true,
                   ),
                 ],
               ),
-              lineBarsData: [
-                LineChartBarData(
-                  spots: spots,
-                  color: AppColors.ink,
-                  barWidth: 1.2,
-                  dotData: const FlDotData(show: false),
-                  isStrokeCapRound: true,
-                ),
-              ],
+              duration: Duration.zero,
             ),
-            duration: Duration.zero,
           ),
         ),
         const SizedBox(height: 8),
@@ -238,11 +244,11 @@ class ValueChart extends StatelessWidget {
   static String _axisMoney(double v, {required bool usd}) {
     if (usd) {
       if (v >= 1e6) return '\$${_trim(v / 1e6)}M';
-      return '\$${NumberFormat('#,##0').format(v)}';
+      return '\$${_int.format(v)}';
     }
     if (v >= 1e8) return '${_trim(v / 1e8)}억';
-    if (v >= 1e4) return '${NumberFormat('#,##0').format(v / 1e4)}만';
-    return '₩${NumberFormat('#,##0').format(v)}';
+    if (v >= 1e4) return '${_int.format(v / 1e4)}만';
+    return '₩${_int.format(v)}';
   }
 
   static String _trim(double v) =>

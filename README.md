@@ -16,8 +16,14 @@
 ```bash
 flutter pub get
 flutter test        # 계산 로직·날짜 규칙·홈 위젯 테스트
-flutter run
+flutter run --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...
 ```
+
+미국 종목은 기본으로 숨겨져 있다. 상업용 미국 시세 공급자를 붙인 뒤 `--dart-define=US_MARKET_ENABLED=true`로 켠다.
+
+광고는 기본으로 꺼져 있다. 국내 시세 라이선스를 해결한 뒤에만 `--dart-define=ADS_ENABLED=true`로 켠다 (`lib/core/config/feature_flags.dart`).
+
+시세 백엔드(Supabase) 설정과 실데이터로 실행하는 방법은 [`supabase/README.md`](supabase/README.md)를 본다.
 
 ### Android 에뮬레이터 (Intel Mac)
 
@@ -48,7 +54,9 @@ lib/
     models/stock.dart            # Market, InputCurrency, Stock
     repositories/
       stock_repository.dart      # 국내 30 + 미국 30 내장 종목
-      market_data_repository.dart# 시세·환율 인터페이스 (백엔드 확정 후 구현)
+      market_data_repository.dart    # 시세·환율 인터페이스 + 빌드별 구현 선택
+      cached_series_repository.dart  # 전체 기간 받기·메모리/파일 캐시 공통 부분
+      supabase_market_data_repository.dart # 자체 백엔드 (개발·출시 공통)
   domain/
     calculator.dart              # 수익·환차손익 계산 (문서 '계산 로직 정의')
     trading_calendar.dart        # 휴장일 보정, 결과일 프리셋

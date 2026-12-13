@@ -20,6 +20,9 @@ class SampleMarketDataRepository implements MarketDataRepository {
   List<double>? _fx;
   final _closes = <Stock, List<PricePoint>>{};
 
+  /// 테스트용: 종목의 샘플 종가 전체.
+  List<PricePoint> closesFor(Stock stock) => _closesOf(stock);
+
   DateTime get latestDay => _latest;
 
   List<DateTime> get _allDays => _days ??= [
@@ -32,20 +35,28 @@ class SampleMarketDataRepository implements MarketDataRepository {
   ];
 
   @override
-  Future<List<DateTime>> tradingDays(Market market) async => _allDays;
+  Future<List<DateTime>> tradingDays(Stock stock) async => [
+    for (final p in _closesOf(stock)) p.date,
+  ];
 
   @override
-  Future<List<PricePoint>> dailyCloses(
+  void prefetchFx() {}
+
+  @override
+  Future<PriceWindow> priceWindow(
     Stock stock,
-    DateTime from,
-    DateTime to,
+    DateTime buy,
+    DateTime result,
   ) async {
-    final all = _closes[stock] ??= _generateCloses(stock);
-    return [
-      for (final p in all)
-        if (!p.date.isBefore(from) && !p.date.isAfter(to)) p,
-    ];
+    final w = buildPriceWindow(_closesOf(stock), buy, result);
+    if (w == null) {
+      throw const MarketDataException('이 기간은 계산할 수 없어요.', retryable: false);
+    }
+    return w;
   }
+
+  List<PricePoint> _closesOf(Stock stock) =>
+      _closes[stock] ??= _generateCloses(stock);
 
   @override
   Future<double> usdKrw(DateTime date) async {
@@ -192,6 +203,50 @@ double _gaussian(math.Random r) {
   final u1 = 1 - r.nextDouble();
   final u2 = r.nextDouble();
   return math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2);
+}
+
+/// 종가 목록으로 서버 `investment_window`와 같은 규칙의 결과를 만든다.
+///
+/// 산 날은 그날 또는 다음 거래일, 확인할 날은 그날 또는 직전 거래일.
+/// 점이 [maxPoints]개보다 많으면 구간마다 첫 점과 마지막 점만 남긴다.
+/// 최고·최저는 줄이기 전 전체 기준 (같으면 이른 날). 계산할 수 없으면 null.
+PriceWindow? buildPriceWindow(
+  List<PricePoint> closes,
+  DateTime buy,
+  DateTime result, {
+  int maxPoints = 300,
+}) {
+  final b = dateOnly(buy), r = dateOnly(result);
+  final win = [
+    for (final p in closes)
+      if (!p.date.isBefore(b) && !p.date.isAfter(r)) p,
+  ];
+  if (win.length < 2) return null;
+  final base = win.first.close;
+  final all = [for (final p in win) GrowthPoint(p.date, p.close / base)];
+  final n = all.length;
+  final pts = [
+    for (var i = 0; i < n; i++)
+      if (n <= maxPoints ||
+          i == 0 ||
+          i == n - 1 ||
+          (i * maxPoints / n).floor() != ((i - 1) * maxPoints / n).floor())
+        all[i],
+  ];
+  var high = all.first, low = all.first;
+  for (final p in all) {
+    if (p.growth > high.growth) high = p;
+    if (p.growth < low.growth) low = p;
+  }
+  return PriceWindow(
+    buyDate: win.first.date,
+    resultDate: win.last.date,
+    buyPrice: base,
+    resultPrice: win.last.close,
+    points: pts,
+    high: high,
+    low: low,
+  );
 }
 
 /// 오늘보다 이전의 가장 최근 평일 (종가는 하루 한 번 배치로 들어온다고 가정).

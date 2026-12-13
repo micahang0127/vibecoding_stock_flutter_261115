@@ -124,20 +124,3 @@ class ValuePoint {
   final DateTime date;
   final double value;
 }
-
-/// 보유 주식 수 [quantity] × 날짜별 종가 → 평가 금액 흐름.
-List<ValuePoint> valueSeries(
-  double quantity,
-  Iterable<({DateTime date, double close})> closes,
-) => [for (final c in closes) ValuePoint(c.date, quantity * c.close)];
-
-/// 기간 중 가장 높았을 때 / 가장 낮았을 때. 비어 있으면 null.
-({ValuePoint high, ValuePoint low})? valueRange(List<ValuePoint> series) {
-  if (series.isEmpty) return null;
-  var high = series.first, low = series.first;
-  for (final p in series) {
-    if (p.value > high.value) high = p;
-    if (p.value < low.value) low = p;
-  }
-  return (high: high, low: low);
-}

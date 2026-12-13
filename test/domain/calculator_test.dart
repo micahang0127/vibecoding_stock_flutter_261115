@@ -91,29 +91,4 @@ void main() {
     expect(formatKrw(-123456.4, signed: true), '-₩123,456');
     expect(formatPercent(-0.1234), '-12.34%');
   });
-
-  group('평가 금액 흐름', () {
-    final series = valueSeries(2, [
-      (date: DateTime(2024, 1, 2), close: 100),
-      (date: DateTime(2024, 1, 3), close: 80),
-      (date: DateTime(2024, 1, 4), close: 130),
-      (date: DateTime(2024, 1, 5), close: 120),
-    ]);
-
-    test('주식 수 × 종가', () {
-      expect(series.map((p) => p.value), [200, 160, 260, 240]);
-    });
-
-    test('기간 중 최고·최저와 그 날짜', () {
-      final r = valueRange(series)!;
-      expect(r.high.value, 260);
-      expect(r.high.date, DateTime(2024, 1, 4));
-      expect(r.low.value, 160);
-      expect(r.low.date, DateTime(2024, 1, 3));
-    });
-
-    test('빈 목록이면 null', () {
-      expect(valueRange(const []), isNull);
-    });
-  });
 }

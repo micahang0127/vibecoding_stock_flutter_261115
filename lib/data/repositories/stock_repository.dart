@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/config/feature_flags.dart';
 import '../models/stock.dart';
 
 /// 종목 마스터 저장소.
@@ -7,29 +8,41 @@ import '../models/stock.dart';
 /// MVP는 국내·미국 인기 ETF / 인기 개별주를 앱에 내장한다. (출시 직전 재선정)
 /// 전 종목으로 확장할 때 백엔드 조회로 교체한다.
 abstract interface class StockRepository {
+  /// 앱에서 고를 수 있는 시장 (화면 순서).
+  List<Market> get markets;
+
   List<Stock> popular(Market market, StockKind kind);
   List<Stock> search(String query);
   Stock get defaultStock;
 }
 
 class BundledStockRepository implements StockRepository {
-  const BundledStockRepository();
+  /// [markets]에 없는 시장의 종목은 목록·검색에 나오지 않는다.
+  const BundledStockRepository({this.markets = Market.values});
+
+  @override
+  final List<Market> markets;
+
+  Iterable<Stock> get _enabled => _all.where((s) => markets.contains(s.market));
 
   @override
   List<Stock> popular(Market market, StockKind kind) =>
-      _all.where((s) => s.market == market && s.kind == kind).toList();
+      _enabled.where((s) => s.market == market && s.kind == kind).toList();
 
   @override
   List<Stock> search(String query) => query.trim().isEmpty
       ? const []
-      : _all.where((s) => s.matches(query)).toList();
+      : _enabled.where((s) => s.matches(query)).toList();
 
   @override
-  Stock get defaultStock => _all.firstWhere((s) => s.ticker == 'QQQ');
+  /// KODEX 200. 미국 시세 공급자를 정하기 전이라 국내 종목으로 시작한다.
+  Stock get defaultStock => _all.firstWhere((s) => s.ticker == '069500');
 }
 
 final stockRepositoryProvider = Provider<StockRepository>(
-  (ref) => const BundledStockRepository(),
+  (ref) => const BundledStockRepository(
+    markets: FeatureFlags.usMarketEnabled ? Market.values : [Market.kr],
+  ),
 );
 
 Stock _krEtf(String code, String name, String desc, DateTime listed) => Stock(
@@ -170,6 +183,16 @@ final List<Stock> _all = [
     _d(2010, 10, 18),
   ),
   _krEtf('458730', 'TIGER 미국배당다우존스', '미국 배당 · 다우존스 미국 배당 100', _d(2023, 6, 20)),
+  // 국내 상장 미국 ETF (미국 종목을 켜기 전, 원화로 미국 시장에 투자하는 대안)
+  _krEtf('379810', 'KODEX 미국나스닥100', '나스닥100 · 원화로 사는 나스닥 100', _d(2021, 4, 9)),
+  _krEtf('360200', 'ACE 미국S&P500', 'S&P 500 · 원화로 사는 미국 대형주', _d(2020, 8, 7)),
+  _krEtf(
+    '381180',
+    'TIGER 미국필라델피아반도체나스닥',
+    '미국 반도체 · 필라델피아 반도체 지수 추종',
+    _d(2021, 4, 9),
+  ),
+  _krEtf('446720', 'SOL 미국배당다우존스', '미국 배당 · 다우존스 미국 배당 100', _d(2022, 11, 15)),
   _krEtf('091230', 'TIGER 반도체', '반도체 · 국내 반도체 업종', _d(2006, 6, 27)),
   _krEtf('305720', 'KODEX 2차전지산업', '2차전지 · 국내 2차전지 업종', _d(2018, 9, 12)),
 

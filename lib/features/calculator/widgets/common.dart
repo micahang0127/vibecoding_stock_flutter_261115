@@ -104,7 +104,7 @@ class _DashPainter extends CustomPainter {
 }
 
 /// 계산 결과가 있을 때만 [builder]를 그린다.
-/// 입력이 바뀌어 다시 계산하는 동안에는 이전 결과를 유지한다.
+/// 입력이 바뀌어 다시 계산하는 동안에는 이전 결과를 유지하고, 다시 그리지도 않는다.
 class CalculationBuilder extends ConsumerWidget {
   const CalculationBuilder({
     super.key,
@@ -119,54 +119,67 @@ class CalculationBuilder extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ref
-        .watch(calculationProvider)
-        .when(
-          skipLoadingOnReload: true,
-          data: (v) => builder(context, v),
-          loading: () => const Padding(
-            padding: EdgeInsets.symmetric(vertical: 40),
-            child: Center(
-              child: SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
+    final (:view, :error) = ref.watch(calculationSnapshotProvider);
+    if (view != null) return builder(context, view);
+    if (error == null) return const _Loading();
+    return showError ? _CalculationError(error) : const SizedBox.shrink();
+  }
+}
+
+class _Loading extends StatelessWidget {
+  const _Loading();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.symmetric(vertical: 40),
+    child: Center(
+      child: SizedBox.square(
+        dimension: 20,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      ),
+    ),
+  );
+}
+
+class _CalculationError extends ConsumerWidget {
+  const _CalculationError(this.error);
+  final Object error;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            errorMessage(error),
+            style: const TextStyle(color: AppColors.textSecondary),
+          ),
+          if (isRetryable(error))
+            TextButton(
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                foregroundColor: AppColors.ink,
+              ),
+              onPressed: () {
+                ref.invalidate(
+                  stockWindowProvider(ref.read(selectedStockProvider)),
+                );
+                ref.invalidate(priceWindowProvider);
+                ref.invalidate(calculationProvider);
+              },
+              child: const Text(
+                '다시 시도',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  decoration: TextDecoration.underline,
+                ),
               ),
             ),
-          ),
-          error: (e, _) => showError
-              ? Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        errorMessage(e),
-                        style: const TextStyle(color: AppColors.textSecondary),
-                      ),
-                      if (isRetryable(e))
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            foregroundColor: AppColors.ink,
-                          ),
-                          onPressed: () {
-                            final stock = ref.read(calculatorProvider).stock;
-                            ref.invalidate(stockWindowProvider(stock));
-                            ref.invalidate(calculationProvider);
-                          },
-                          child: const Text(
-                            '다시 시도',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              decoration: TextDecoration.underline,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                )
-              : const SizedBox.shrink(),
-        );
+        ],
+      ),
+    );
   }
 }
 
