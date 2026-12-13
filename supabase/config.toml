@@ -1,0 +1,6 @@
+# Supabase CLI 설정 (필요한 부분만). 나머지는 CLI 기본값을 쓴다.
+project_id = "then_bought"
+
+[functions.collect-daily]
+# pg_cron이 JWT 없이 부르고, 함수 안에서 x-collect-secret 헤더로 직접 확인한다.
+verify_jwt = false

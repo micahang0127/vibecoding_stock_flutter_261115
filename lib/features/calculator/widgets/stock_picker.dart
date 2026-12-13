@@ -46,11 +46,17 @@ class _StockPickerState extends ConsumerState<StockPicker> {
           controller: _search,
           onChanged: ref.read(stockBrowserProvider.notifier).setQuery,
           style: const TextStyle(fontSize: 14),
-          decoration: const InputDecoration(
-            prefixIcon: Icon(Icons.search, size: 18),
-            prefixIconConstraints: BoxConstraints(minWidth: 28),
-            hintText: '종목 검색 (예: 삼성전자, 005930, 엔비디아, NVDA)',
-            hintStyle: TextStyle(fontSize: 14, color: AppColors.textMuted),
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search, size: 18),
+            prefixIconConstraints: const BoxConstraints(minWidth: 28),
+            hintText:
+                ref.watch(stockRepositoryProvider).markets.contains(Market.us)
+                ? '종목 검색 (예: 삼성전자, 005930, 엔비디아, NVDA)'
+                : '종목 검색 (예: 삼성전자, 005930, KODEX 200)',
+            hintStyle: const TextStyle(
+              fontSize: 14,
+              color: AppColors.textMuted,
+            ),
           ),
         ),
         const SizedBox(height: 16),
@@ -117,7 +123,6 @@ class _BrowseArea extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _MarketToggle(),
-        SizedBox(height: 12),
         _KindTabs(),
         SizedBox(height: 4),
         _PopularChips(),
@@ -133,12 +138,16 @@ class _MarketToggle extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(stockBrowserProvider.select((s) => s.market));
     final ctrl = ref.read(stockBrowserProvider.notifier);
+    final markets = ref.watch(stockRepositoryProvider).markets;
+    // 시장이 하나뿐이면 전환할 것이 없다.
+    if (markets.length < 2) return const SizedBox.shrink();
     return Container(
       height: 36,
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(border: Border.all(color: AppColors.ink)),
       child: Row(
         children: [
-          for (final m in Market.values)
+          for (final m in markets)
             Expanded(
               child: InkWell(
                 onTap: () => ctrl.selectMarket(m),

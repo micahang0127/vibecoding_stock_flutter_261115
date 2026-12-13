@@ -166,6 +166,7 @@ class _CalculationError extends ConsumerWidget {
                 ref.invalidate(
                   stockWindowProvider(ref.read(selectedStockProvider)),
                 );
+                ref.invalidate(priceWindowProvider);
                 ref.invalidate(calculationProvider);
               },
               child: const Text(

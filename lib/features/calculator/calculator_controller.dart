@@ -4,7 +4,6 @@ import '../../core/analytics/analytics.dart';
 import '../../data/models/stock.dart';
 import '../../data/repositories/market_data_repository.dart';
 import '../../data/repositories/stock_repository.dart';
-import '../../data/repositories/yahoo_market_data_repository.dart';
 import '../../domain/calculator.dart';
 import '../../domain/trading_calendar.dart';
 
@@ -186,11 +185,10 @@ final stockBrowserProvider =
       StockBrowserController.new,
     );
 
-/// 종목별 시세가 있는 기간과 거래일 달력.
+/// 종목별 시세가 있는 기간과 거래일 달력. (가격은 들어 있지 않다)
 class StockWindow {
-  const StockWindow(this.calendar, this.closes);
+  const StockWindow(this.calendar);
   final TradingCalendar calendar;
-  final List<PricePoint> closes;
 
   DateTime get firstDay => calendar.firstDay;
   DateTime get latestDay => calendar.latestDay;
@@ -226,17 +224,25 @@ final stockWindowProvider = FutureProvider.family<StockWindow, Stock>(
   (ref, stock) async {
     final repo = ref.watch(marketDataRepositoryProvider);
     // 종목 시세를 받는 동안 환율도 같이 받아 둔다.
-    if (repo is YahooMarketDataRepository) repo.prefetchFx();
-    final closes = await repo.dailyCloses(
-      stock,
-      DateTime(1900),
-      DateTime(2100),
-    );
-    if (closes.isEmpty) {
+    repo.prefetchFx();
+    final days = await repo.tradingDays(stock);
+    if (days.isEmpty) {
       throw const CalculationError('이 종목은 시세 데이터가 없어요.');
     }
-    return StockWindow(TradingCalendar(closes.map((p) => p.date)), closes);
+    return StockWindow(TradingCalendar(days));
   },
+);
+
+/// 서버 계산 결과를 받을 조건. 금액·통화는 들어 있지 않아서,
+/// 금액을 바꿔도 서버를 다시 부르지 않는다.
+typedef PriceWindowKey = ({Stock stock, DateTime buy, DateTime result});
+
+/// 산 날~확인할 날 계산 결과 (서버).
+final priceWindowProvider = FutureProvider.family<PriceWindow, PriceWindowKey>(
+  retry: _retryPolicy,
+  (ref, k) => ref
+      .watch(marketDataRepositoryProvider)
+      .priceWindow(k.stock, k.buy, k.result),
 );
 
 /// 선택한 종목의 시세 기간. 받는 중이면 null.
@@ -323,7 +329,7 @@ class CalculationView {
 
   final CalcResult result;
 
-  /// 평가 금액 흐름 (종목 통화).
+  /// 평가 금액 흐름 (종목 통화). 점이 많으면 서버가 줄여서 준다.
   final List<ValuePoint> series;
   final ValuePoint high;
   final ValuePoint low;
@@ -354,11 +360,11 @@ final calculationProvider = FutureProvider<CalculationView>(
       throw const CalculationError('확인할 날은 산 날보다 뒤여야 해요.');
     }
 
-    final closes = window.closes
-        .where((p) => !p.date.isBefore(buy) && !p.date.isAfter(result))
-        .toList();
-    final buyPrice = closes.first.close;
-    final resultPrice = closes.last.close;
+    final w = await ref.watch(
+      priceWindowProvider((stock: s.stock, buy: buy, result: result)).future,
+    );
+    final buyPrice = w.buyPrice;
+    final resultPrice = w.resultPrice;
     // 국내 종목을 원화로 사면 환율이 결과에 쓰이지 않는다.
     // 환율 데이터가 없는 옛날 날짜도 계산할 수 있게 그때는 없어도 넘어간다.
     final needsFx =
@@ -386,10 +392,11 @@ final calculationProvider = FutureProvider<CalculationView>(
         resultFx: resultFx,
       ),
     );
-    final series = valueSeries(r.quantity, [
-      for (final p in closes) (date: p.date, close: p.close),
-    ]);
-    final range = valueRange(series)!;
+    // 서버는 산 날 대비 배율만 준다 → 보유 주식 수 × 산 날 가격 × 배율 = 그날 평가 금액.
+    final costInStock = r.quantity * buyPrice;
+    ValuePoint toValue(GrowthPoint p) =>
+        ValuePoint(p.date, costInStock * p.growth);
+    final series = [for (final p in w.points) toValue(p)];
 
     ref.read(analyticsProvider).log(AnalyticsEvent.resultViewed, {
       'ticker': s.stock.ticker,
@@ -399,16 +406,16 @@ final calculationProvider = FutureProvider<CalculationView>(
       stock: s.stock,
       amount: s.amount,
       currency: s.currency,
-      buyDate: buy,
-      resultDate: result,
+      buyDate: w.buyDate,
+      resultDate: w.resultDate,
       buyPrice: buyPrice,
       resultPrice: resultPrice,
       buyFx: buyFx,
       resultFx: resultFx,
       result: r,
       series: series,
-      high: range.high,
-      low: range.low,
+      high: toValue(w.high),
+      low: toValue(w.low),
     );
   },
 );
