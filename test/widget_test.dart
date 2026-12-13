@@ -1,0 +1,101 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:then_bought/app/theme.dart';
+import 'package:then_bought/data/repositories/market_data_repository.dart';
+import 'package:then_bought/data/repositories/sample_market_data_repository.dart';
+import 'package:then_bought/features/calculator/calculator_screen.dart';
+
+Future<void> _pump(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(1080, 2400);
+  tester.view.devicePixelRatio = 2.5;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        marketDataRepositoryProvider.overrideWithValue(
+          SampleMarketDataRepository(today: DateTime(2026, 12, 12)),
+        ),
+      ],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: const CalculatorScreen(),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUpAll(() => initializeDateFormatting('ko_KR'));
+
+  testWidgets('기본: QQQ · 1,000만 원 · 2020-01-02 → 최근 거래일 결과', (tester) async {
+    await _pump(tester);
+
+    expect(find.text('그때 샀더라면'), findsOneWidget);
+    expect(find.text('10,000,000'), findsOneWidget);
+    expect(find.text('2020. 1. 2. (목)'), findsOneWidget);
+    expect(find.text('2026. 12. 11. (금)'), findsOneWidget);
+    expect(
+      find.textContaining(RegExp('이익이에요|손해예요|본전이에요'), findRichText: true),
+      findsOneWidget,
+    );
+    // 미국 종목은 환율 비교가 보인다.
+    expect(find.text('환율 적용'), findsOneWidget);
+    expect(find.text('환율 때문에 생긴 차이'), findsOneWidget);
+  });
+
+  testWidgets('국내 개별주로 바꾸면 환율 비교가 사라진다', (tester) async {
+    await _pump(tester);
+
+    await tester.tap(find.text('국내'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('인기 개별주'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('삼성전자'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('005930 · 코스피'), findsOneWidget);
+    expect(find.text('환율 적용'), findsNothing);
+    expect(
+      find.textContaining('삼성전자를 샀다면', findRichText: true),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('검색으로 종목 선택', (tester) async {
+    await _pump(tester);
+
+    await tester.enterText(find.byType(TextField).first, 'nvda');
+    await tester.pumpAndSettle();
+    expect(find.text('엔비디아'), findsOneWidget);
+
+    await tester.tap(find.text('엔비디아'));
+    await tester.pumpAndSettle();
+    expect(find.text('NVDA'), findsWidgets);
+    expect(
+      find.textContaining('NVDA를 샀다면', findRichText: true),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('일주일 뒤 프리셋 → 확인할 날 2020-01-09', (tester) async {
+    await _pump(tester);
+
+    await tester.ensureVisible(find.text('일주일 뒤'));
+    await tester.tap(find.text('일주일 뒤'));
+    await tester.pumpAndSettle();
+    expect(find.text('2020. 1. 9. (목)'), findsOneWidget);
+  });
+
+  testWidgets('달러로 바꾸면 산 날 환율로 금액을 환산한다', (tester) async {
+    await _pump(tester);
+
+    await tester.tap(find.text('달러'));
+    await tester.pumpAndSettle();
+    expect(find.text('달러'), findsWidgets);
+    expect(find.text('10,000,000'), findsNothing);
+    expect(find.textContaining('약 ₩'), findsOneWidget);
+  });
+}
