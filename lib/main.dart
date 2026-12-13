@@ -12,21 +12,25 @@ Future<void> main() async {
   print('[timing] main ${DateTime.now()}');
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('ko_KR');
-  // 광고 SDK. 위치는 추후 결정.
-  MobileAds.instance.initialize();
-
   runApp(const ProviderScope(child: ThenBoughtApp()));
+
+  // 광고 SDK는 첫 화면을 그린 뒤 초기화해 첫 프레임을 늦추지 않는다. 위치는 추후 결정.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    MobileAds.instance.initialize();
+  });
 }
 
 class ThenBoughtApp extends StatelessWidget {
   const ThenBoughtApp({super.key});
+
+  static final _theme = buildAppTheme();
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: AppStrings.appName,
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(),
+      theme: _theme,
       home: const CalculatorScreen(),
       locale: const Locale('ko', 'KR'),
       supportedLocales: const [Locale('ko', 'KR'), Locale('en', 'US')],

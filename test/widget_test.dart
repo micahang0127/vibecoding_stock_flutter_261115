@@ -3,11 +3,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:then_bought/app/theme.dart';
+import 'package:then_bought/core/analytics/analytics.dart';
 import 'package:then_bought/data/repositories/market_data_repository.dart';
 import 'package:then_bought/data/repositories/sample_market_data_repository.dart';
 import 'package:then_bought/features/calculator/calculator_screen.dart';
 
-Future<void> _pump(WidgetTester tester) async {
+class _RecordingAnalytics implements Analytics {
+  final events = <AnalyticsEvent>[];
+
+  @override
+  void log(AnalyticsEvent event, [Map<String, Object> params = const {}]) =>
+      events.add(event);
+}
+
+Future<void> _pump(WidgetTester tester, {Analytics? analytics}) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 2.5;
   addTearDown(tester.view.reset);
@@ -17,6 +26,7 @@ Future<void> _pump(WidgetTester tester) async {
         marketDataRepositoryProvider.overrideWithValue(
           SampleMarketDataRepository(today: DateTime(2026, 12, 12)),
         ),
+        if (analytics != null) analyticsProvider.overrideWithValue(analytics),
       ],
       child: MaterialApp(
         theme: buildAppTheme(),
@@ -97,5 +107,24 @@ void main() {
     expect(find.text('달러'), findsWidgets);
     expect(find.text('10,000,000'), findsNothing);
     expect(find.textContaining('약 ₩'), findsOneWidget);
+  });
+
+  testWidgets('검색어 입력은 계산을 다시 돌리지 않고, 금액 입력은 다시 계산한다', (tester) async {
+    final analytics = _RecordingAnalytics();
+    await _pump(tester, analytics: analytics);
+    int computed() =>
+        analytics.events.where((e) => e == AnalyticsEvent.resultViewed).length;
+    final initial = computed();
+    expect(initial, 1);
+
+    await tester.enterText(find.byType(TextField).first, '삼성');
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '삼성전');
+    await tester.pumpAndSettle();
+    expect(computed(), initial);
+
+    await tester.enterText(find.byType(TextField).at(1), '5,000,000');
+    await tester.pumpAndSettle();
+    expect(computed(), initial + 1);
   });
 }
